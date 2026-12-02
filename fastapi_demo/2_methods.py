@@ -31,10 +31,12 @@ def home():
 
 #  http://127.0.0.1:8000/product
 @app.get("/product")
+# 
 def product():
     return list
 
-#  http://127.0.0.1:8000/product
+# http://127.0.0.1:8000/product?id=1&name=aaa&price=999
+
 @app.post("/product")
 def add(product: Optional[Product] = None, name: Optional[str] = None, price: Optional[str | int] = None):
     global next_id
@@ -50,6 +52,7 @@ def add(product: Optional[Product] = None, name: Optional[str] = None, price: Op
     next_id += 1
     return {"message": "Product added successfully", "product": new_product}
 
+# http://127.0.0.1:8000/product?id=1&name=aaa&price=999
 @app.put("/product")
 def update(
     product: Optional[ProductUpdate] = None,
@@ -58,9 +61,9 @@ def update(
     id: Optional[int] = None
 ):
     # Support both JSON Body and Query parameters
-    prod_id = product.id if (product and product.id is not None) else id
-    prod_name = product.name if (product and product.name is not None) else name 
-    prod_price = product.price if (product and product.price is not None) else price
+    prod_id =  product.id if product else id 
+    prod_name = product.name if product else name 
+    prod_price = product.price if product else price 
 
     if prod_name is None or prod_price is None or prod_id is None:
         return {"error": "Missing required fields: 'name' and 'price' and 'id' must be provided in JSON body or as query parameters"}
@@ -71,6 +74,22 @@ def update(
             list[i] = new_product      
             return {"message": "Product updated successfully"}
     return {"message": "Product not found"}
+
+@app.delete("/product")
+def delete(id: Optional[int] = None):
+    if id == None:
+        return {"error": "Missing required fields: 'id' must be provided in JSON body or as query parameters"}
+    else:
+        position = None
+        for i in range(len(list)):
+            if list[i]['id'] == id:
+                position = i 
+                break 
+        if position !=None:
+            del list[position]
+            return {"message": "Product deleted successfully"}
+        else:
+            return {"message": "Product not found"}
 
 # to run then command
 #fastapi dev 2_methods.py
