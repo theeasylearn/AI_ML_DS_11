@@ -22,7 +22,7 @@ products_db = [
 app = FastAPI(
     title='fastAPI example',
     description = "example of api",
-    version = 1
+    version = "1.0.0"
 )
 
 #define route 
@@ -42,3 +42,28 @@ def getAllStudent(name : str | None = None ):
             return {'total':0}
         else: 
             return {'total':len(temp),"data":temp}
+
+@app.post("/students")
+def insertStudent(id:int | None = 0,name:str | None = 'surya',course:str | None = 'python',city:str | None = 'bhavnagar'):
+    print(id,name,course,city)
+    next_id = max(students_db.keys()) + 1
+    print(next_id)
+    students_db[next_id] = {"student_id": next_id, "name": name, "course": course, "city": city}
+    return {'message':'student added'}
+
+@app.put("/students")
+def updateStudent(id:int | None = 0,name:str | None = 'surya',course:str | None = 'python',city:str | None = 'bhavnagar'):
+    isFound = False
+    for student in students_db.values():
+        print(student)
+        if student['student_id'] == id:
+            student['name'] = name 
+            student['course'] = course 
+            student['city'] = city 
+            isFound = True 
+            break  
+    if isFound == True:
+        return {'message':'student detail updated'}
+    else:
+        return {'message':'student not found'}
+    
