@@ -2,8 +2,8 @@
 # Module 4: Request Body and Pydantic (All endpoints use POST)
 
 from datetime import date, datetime
-from typing import Literal
-from fastapi import FastAPI, HTTPException
+from typing import Annotated, Literal
+from fastapi import FastAPI, Form, HTTPException
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -29,30 +29,14 @@ class Address(BaseModel):
     pincode: str = Field(pattern=r"^\d{6}$", description="6-digit Indian PIN code")
 
 
-class StudentRegistration(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        json_schema_extra={
-            "examples": [
-                {
-                    "full_name": "kavya desai",
-                    "email": "kavya.desai@example.com",
-                    "mobile_number": "9876543210",
-                    "date_of_birth": "2004-08-15",
-                    "course": "Machine Learning",
-                    "address": {"city": "Bhavnagar", "pincode": "364001"},
-                    "password": "Secure@123",
-                }
-            ]
-        },
-    )
+class StudentRegistrationBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
     full_name: str = Field(min_length=2, max_length=100, pattern=r"^[A-Za-z .]+$")
     email: EmailStr
     mobile_number: str = Field(pattern=r"^[6-9]\d{9}$", description="10-digit Indian mobile")
     date_of_birth: date
     course: Literal["Python", "Data Science", "Machine Learning", "FastAPI"]
-    address: Address
     password: str = Field(min_length=8, max_length=64)
     referral_code: str | None = None
 
@@ -73,6 +57,40 @@ class StudentRegistration(BaseModel):
         return date_of_birth
 
 
+class StudentRegistration(StudentRegistrationBase):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "full_name": "kavya desai",
+                    "email": "kavya.desai@example.com",
+                    "mobile_number": "9876543210",
+                    "date_of_birth": "2004-08-15",
+                    "course": "Machine Learning",
+                    "address": {"city": "Bhavnagar", "pincode": "364001"},
+                    "password": "Secure@123",
+                }
+            ]
+        },
+    )
+
+    address: Address
+
+
+class StudentRegistrationForm(Address, StudentRegistrationBase):
+    """Flat form model so Swagger UI renders textboxes and dropdowns instead of nested JSON."""
+
+    def to_registration(self) -> StudentRegistration:
+        data = self.model_dump()
+        address = Address(
+            city=data.pop("city"),
+            state=data.pop("state"),
+            pincode=data.pop("pincode"),
+        )
+        return StudentRegistration(**data, address=address)
+
+
 class StudentRegistrationResponse(BaseModel):
     student_id: int
     full_name: str
@@ -86,7 +104,8 @@ registered_students: dict[int, dict] = {}
 
 
 @app.post("/students/register", response_model=StudentRegistrationResponse, status_code=201)
-def register_student(registration: StudentRegistration):
+def register_student(registration_form: Annotated[StudentRegistrationForm, Form()]):
+    registration = registration_form.to_registration()
     for existing_student in registered_students.values():
         if existing_student["email"] == registration.email:
             raise HTTPException(status_code=409, detail="Email is already registered")
@@ -155,7 +174,7 @@ loan_applications: dict[int, dict] = {}
 
 
 @app.post("/loans/apply", response_model=LoanApplicationSummary, status_code=201)
-def apply_for_loan(application: LoanApplication):
+def apply_for_loan(application: Annotated[LoanApplication, Form()]):
     total_income = (
         application.monthly_income_inr + application.coapplicant_monthly_income_inr
     )
@@ -194,6 +213,14 @@ class EmployeeSalaryInput(BaseModel):
     city_tier: Literal[1, 2, 3] = Field(description="1 = metro, 2 = large city, 3 = small city")
     skills: list[str] = Field(default_factory=list, max_length=20)
 
+    @field_validator("city_tier", mode="before")
+    @classmethod
+    def parse_city_tier(cls, value: int | str) -> int | str:
+        # HTML forms submit all values as strings; convert numeric string before Literal[1, 2, 3] check.
+        if isinstance(value, str) and value.isdigit():
+            return int(value)
+        return value
+
     @field_validator("skills")
     @classmethod
     def normalize_skills(cls, skills: list[str]) -> list[str]:
@@ -219,7 +246,7 @@ class SalaryInputValidationResult(BaseModel):
 
 
 @app.post("/validate/salary-input", response_model=SalaryInputValidationResult)
-def validate_salary_input(employee: EmployeeSalaryInput):
+def validate_salary_input(employee: Annotated[EmployeeSalaryInput, Form()]):
     return SalaryInputValidationResult(
         is_valid=True,
         cleaned_input=employee,
@@ -297,7 +324,7 @@ def build_house_prediction(house: HouseFeatures) -> HousePricePrediction:
 
 
 @app.post("/predict/house-price", response_model=HousePricePrediction)
-def predict_house_price(house: HouseFeatures):
+def predict_house_price(house: Annotated[HouseFeatures, Form()]):
     return build_house_prediction(house)
 
 
